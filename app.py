@@ -63,7 +63,12 @@ def main():
     st.title("🔧 PCB Defect Detection with YOLO11")
     st.write("Upload PCB images to detect defects: missing holes, mouse bites, open circuits, shorts, spurs, and spurious copper.")
     
-    app = PCBDefectApp()
+    # Initialize session state
+    if 'model_loaded' not in st.session_state:
+        st.session_state.model_loaded = False
+        st.session_state.app = PCBDefectApp()
+    
+    app = st.session_state.app
     
     # Sidebar for model configuration
     st.sidebar.header("Configuration")
@@ -82,15 +87,35 @@ def main():
         step=0.05
     )
     
-    # Load model
-    if st.sidebar.button("Load Model"):
+    # Auto-load model if it exists and not already loaded
+    if not st.session_state.model_loaded and os.path.exists(model_path):
+        with st.sidebar:
+            with st.spinner("Loading model..."):
+                if app.load_model(model_path):
+                    st.session_state.model_loaded = True
+                    st.success("✅ Model loaded successfully!")
+                else:
+                    st.error("❌ Failed to load model")
+    
+    # Manual model loading button
+    if st.sidebar.button("🔄 Reload Model"):
         if os.path.exists(model_path):
-            if app.load_model(model_path):
-                st.sidebar.success("Model loaded successfully!")
-            else:
-                st.sidebar.error("Failed to load model")
+            with st.sidebar:
+                with st.spinner("Loading model..."):
+                    if app.load_model(model_path):
+                        st.session_state.model_loaded = True
+                        st.success("✅ Model reloaded successfully!")
+                    else:
+                        st.session_state.model_loaded = False
+                        st.error("❌ Failed to load model")
         else:
-            st.sidebar.error("Model file not found")
+            st.sidebar.error("❌ Model file not found")
+    
+    # Show model status
+    if st.session_state.model_loaded:
+        st.sidebar.success("🤖 Model Ready")
+    else:
+        st.sidebar.warning("⚠️ No model loaded")
     
     # Main content
     col1, col2 = st.columns(2)
@@ -106,7 +131,7 @@ def main():
         if uploaded_file is not None:
             # Display original image
             image = Image.open(uploaded_file)
-            st.image(image, caption="Original Image", use_column_width=True)
+            st.image(image, caption="Original Image", use_container_width=True)
             
             # Convert PIL to OpenCV format
             img_array = np.array(image)
@@ -118,8 +143,8 @@ def main():
     with col2:
         st.header("Detection Results")
         
-        if uploaded_file is not None and app.model is not None:
-            if st.button("Detect Defects", type="primary"):
+        if uploaded_file is not None and st.session_state.model_loaded:
+            if st.button("🔍 Detect Defects", type="primary"):
                 with st.spinner("Detecting defects..."):
                     # Save uploaded image temporarily
                     with tempfile.NamedTemporaryFile(delete=False, suffix='.jpg') as tmp_file:
@@ -136,7 +161,7 @@ def main():
                             img_rgb = cv2.cvtColor(img_with_predictions, cv2.COLOR_BGR2RGB)
                             
                             # Display result
-                            st.image(img_rgb, caption="Detection Results", use_column_width=True)
+                            st.image(img_rgb, caption="Detection Results", use_container_width=True)
                             
                             # Show detection summary
                             if results.boxes is not None:
@@ -157,11 +182,20 @@ def main():
                             else:
                                 st.success("No defects detected!")
                         
-                        # Clean up temporary file
-                        os.unlink(tmp_file.name)
+                        # Clean up temporary file (Windows-safe)
+                        try:
+                            os.unlink(tmp_file.name)
+                        except PermissionError:
+                            # File might be in use on Windows, try later
+                            import time
+                            time.sleep(0.1)
+                            try:
+                                os.unlink(tmp_file.name)
+                            except:
+                                pass  # Ignore if still can't delete
         
-        elif uploaded_file is not None and app.model is None:
-            st.warning("Please load a model first using the sidebar.")
+        elif uploaded_file is not None and not st.session_state.model_loaded:
+            st.warning("⚠️ Please wait for the model to load automatically, or check the model path in the sidebar.")
     
     # Information section
     st.markdown("---")

@@ -26,11 +26,11 @@ class PCBDefectEvaluator:
         
         # Extract metrics
         metrics = {
-            'mAP50': results.box.map50,
-            'mAP50-95': results.box.map,
-            'precision': results.box.p,
-            'recall': results.box.r,
-            'f1': results.box.f1
+            'mAP50': float(results.box.map50),
+            'mAP50-95': float(results.box.map),
+            'precision': float(results.box.p.mean()) if hasattr(results.box.p, 'mean') else float(results.box.p),
+            'recall': float(results.box.r.mean()) if hasattr(results.box.r, 'mean') else float(results.box.r),
+            'f1': float(results.box.f1.mean()) if hasattr(results.box.f1, 'mean') else float(results.box.f1)
         }
         
         print("Model Performance Metrics:")
